@@ -1,0 +1,13 @@
+--- a/css/default_gtk.css
++++ b/css/default_gtk.css
+@@ -25,3 +25,10 @@
+ 	xmind-tab-folder-bg:#5f5f5f;
+ }
+ 
++
++/* user fix: dark trim/toolbar matching XMind dark toolbars (modern GTK2 runtime); status text light on dark trim */
++Shell.MTrimmedWindow { background-color:#33393b; }
++.MTrimmedWindow { background-color:#33393b; }
++.MTrimBar { background-color:#33393b; }
++ToolBar { background-color:#33393b; }
++#org-eclipse-ui-trim-status, #org-eclipse-ui-trim-status * { color:#ffffff; }

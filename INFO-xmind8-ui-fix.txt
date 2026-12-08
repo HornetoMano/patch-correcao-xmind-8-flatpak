@@ -1,0 +1,70 @@
+XMind 8 (Flatpak net.xmind.XMind8) - correcao do bug grafico da interface
+============================================================================
+
+BUG (antes)
+-----------
+- Separadores da barra de ferramentas renderizavam como BLOQUICOS
+  BRANCOS altos (retangulos brancos maiores que a barra) sobre a
+  barra escura do XMind, nas posicoes apos os icones Home, Desfazer/
+  Refazer e ao lado direito.
+- O espaco entre os grupos de ferramentas esquerdo/direito ficava
+  branco, quebrando a barra escura continua (#33393b).
+- Abaixo da barra lateral direita aparecia um bloco cinza-claro
+  deslocado, tambem fora do padrao escuro.
+
+CAUSA
+-----
+Nao e problema de GPU/tema GTK do sistema (testado: trocar o tema
+GTK2 do sandbox nao alterava esses widgets; o XMind forca as cores
+via CSS proprio). O tema CSS do XMind (bundle org.xmind.cathy,
+css/default_gtk.css) define o fundo da janela/trim como gradiente
+branco (#ffffff -> #e8e8e8), pensado para o GTK2 antigo. No runtime
+atual (Freedesktop 25.08, GTK2 Adwaita), as barras que o XMind pinta
+de escuro em codigo destoam desse fundo branco, e os separadores
+herdam o fundo branco do trim.
+
+CORRECAO APLICADA (cirurgica, so no nivel do usuario)
+-----------------------------------------------------
+Arquivo alterado (dentro dos dados do app, nada no sistema):
+  ~/.var/app/net.xmind.XMind8/data/.app/plugins/org.xmind.cathy_3.7.9.201912052356.jar
+  - css/default_gtk.css: regras acrescentadas ao final:
+      Shell.MTrimmedWindow { background-color:#33393b; }
+      .MTrimmedWindow     { background-color:#33393b; }
+      .MTrimBar           { background-color:#33393b; }
+      ToolBar             { background-color:#33393b; }
+      #org-eclipse-ui-trim-status, #org-eclipse-ui-trim-status *
+                            { color:#ffffff; }
+    (texto da barra de status em branco para continuar legivel
+     sobre o trim agora escuro)
+  - Arquivos de assinatura do jar (META-INF/*.SF, *.DSA) removidos e
+    digests removidos do MANIFEST.MF (o Equinox aceita o bundle sem
+    assinatura; carregamento confirmado sem erros no log).
+  - Cache OSGi limpo uma vez (~/.var/app/.../data/.app/configuration/
+    org.eclipse.osgi) para recarregar o bundle.
+
+Backup do jar original:
+  ~/.var/app/net.xmind.XMind8/data/org.xmind.cathy.jar.orig-backup
+
+RESULTADO (depois)
+-------------------
+- Barra de ferramentas continua escura (#33393b) de ponta a ponta.
+- Separadores viram linhas finas escuras (sem blocos brancos).
+- Canvas do mapa, abas do editor e paineis mantem o visual original
+  do XMind (tema cathy preservado).
+
+PARA REVERTER
+-------------
+1. Feche o XMind.
+2. Restaure o backup:
+     cp ~/.var/app/net.xmind.XMind8/data/org.xmind.cathy.jar.orig-backup \
+        ~/.var/app/net.xmind.XMind8/data/.app/plugins/org.xmind.cathy_3.7.9.201912052356.jar
+3. Limpe o cache OSGi:
+     rm -rf ~/.var/app/net.xmind.XMind8/data/.app/configuration/org.eclipse.osgi
+
+PARA REAPLICAR (ex.: apos atualizar/reinstalar o Flatpak)
+----------------------------------------------------------
+Feche o XMind e rode:
+  python3 ~/.var/app/net.xmind.XMind8/data/xmind-ui-fix.py
+(O script e idempotente: se o reparo ja estiver aplicado, nao faz nada.)
+Nota: atualizacoes do Flatpak podem reextrair o app e desfazer o
+reparo; nesse caso basta rodar o script acima de novo.
