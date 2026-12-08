@@ -5,16 +5,36 @@ Correções para o **XMind 8** instalado como Flatpak (`net.xmind.XMind8`), no K
 1. **Correção 1 — cores da interface** (toolbar com blocos brancos): `xmind-ui-fix.py`
 2. **Correção 2 — abrir `.xmind` direto** (duplo-clique): `instalar-abertura-xmind.sh`
 
-## Aplicação rápida
+## ⬇ INSTALADOR GERAL (`.run`) — comece por aqui
 
-Com o XMind fechado:
+> **Este é o instalador único/geral com as DUAS correções embutidas.**
+> Baixe o arquivo **`.run`** (na release mais recente) e execute — não é
+> preciso rodar os scripts separados.
 
-```bash
-python3 xmind-ui-fix.py          # correção 1: cores
-./instalar-abertura-xmind.sh     # correção 2: duplo-clique em .xmind
+```
+patch-correcao-xmind-8-flatpak-INSTALADOR-GERAL.run
 ```
 
-Ambos os scripts atuam apenas no nível do usuário (dados do app em `~/.var/app/net.xmind.XMind8/` e arquivos em `~/.local/share/`), são idempotentes/reexecutáveis após atualizações do Flatpak e têm reversão documentada em cada seção abaixo.
+Com o XMind **fechado**:
+
+```bash
+chmod +x patch-correcao-xmind-8-flatpak-INSTALADOR-GERAL.run
+./patch-correcao-xmind-8-flatpak-INSTALADOR-GERAL.run
+```
+
+O instalador geral aplica, nesta ordem: **[1/2]** correção de cores → **[2/2]** abertura direta de `.xmind`. Opções úteis:
+
+| Opção | Efeito |
+|---|---|
+| *(sem opções)* | Aplica **ambas** as correções |
+| `--so-cores` | Apenas a correção 1 (cores) |
+| `--so-abertura` | Apenas a correção 2 (duplo-clique) |
+| `--reverter` | Desfaz as duas correções (restaura o backup) |
+| `--simular` | Mostra o que seria feito, sem alterar nada |
+| `--fechar-xmind` | Fecha o XMind se estiver aberto |
+| `--help` / `--versao` | Ajuda / versão do instalador geral |
+
+Ambos os mods atuam apenas no nível do usuário (dados do app em `~/.var/app/net.xmind.XMind8/` e arquivos em `~/.local/share/`), são idempotentes/reexecutáveis após atualizações do Flatpak e têm reversão documentada em cada seção abaixo. Os scripts individuais (`xmind-ui-fix.py` e `instalar-abertura-xmind.sh`) continuam no repositório somente como os **componentes embutidos** do instalador geral / uso avançado.
 
 ---
 
@@ -60,9 +80,11 @@ O visual original do XMind é preservado (canvas branco, abas e painéis do tema
 
 ### Como aplicar
 
-Feche o XMind e rode:
+Feche o XMind e rode o **instalador geral** (recomendado):
 
 ```bash
+./patch-correcao-xmind-8-flatpak-INSTALADOR-GERAL.run --so-cores
+# ou, isoladamente, o componente embutido:
 python3 xmind-ui-fix.py
 ```
 
@@ -107,7 +129,11 @@ Duplo-clique num arquivo `.xmind` não abria o arquivo no XMind 8 por três caus
 
 ### Como instalar
 
+Pelo **instalador geral** (recomendado):
+
 ```bash
+./patch-correcao-xmind-8-flatpak-INSTALADOR-GERAL.run --so-abertura
+# ou, isoladamente, o componente embutido:
 ./instalar-abertura-xmind.sh
 ```
 
@@ -146,6 +172,7 @@ Detalhes completos em [`INFO-xmind8-abrir-arquivos.txt`](INFO-xmind8-abrir-arqui
 
 ## Histórico de releases
 
+- **v1.3.0** — instalador geral `.run` reunindo as duas correções (cores + abertura direta de `.xmind`) em arquivo único auto-contido.
 - **v1.2.0** — repositório reunido sob o nome *patch de correção xmind 8 flatpak* (renomeado de *patch de correção de cores xmind 8 flatpak*), com as duas correções.
 - **v1.1.0** — correção 2: abrir `.xmind` direto (duplo-clique).
 - **v1.0.0** — correção 1: cores da interface (blocos brancos da toolbar).

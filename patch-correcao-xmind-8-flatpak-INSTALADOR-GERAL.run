@@ -1,0 +1,346 @@
+#!/bin/bash
+# ============================================================================
+#        ***  I N S T A L A D O R   G E R A L  (.run)  ***
+#
+#   patch de correção xmind 8 flatpak  --  instalador único e geral
+#
+#   Este arquivo .run aplica AMBAS as correções de uma só vez:
+#
+#     [1/2] CORREÇÃO DE CORES da interface
+#           (separadores da toolbar como blocos brancos)
+#           -> xmind-ui-fix.py embutido neste instalador
+#
+#     [2/2] ABERTURA DIRETA de arquivos .xmind
+#           (duplo-clique abre o arquivo no XMind 8 Flatpak)
+#           -> instalar-abertura-xmind.sh embutido neste instalador
+#
+#   Os scripts individuais continuam no repositório apenas como
+#   referência/uso avançado. O caminho oficial e recomendado é
+#   executar ESTE instalador geral (.run).
+#
+#   Uso:
+#     ./patch-correcao-xmind-8-flatpak-INSTALADOR-GERAL.run
+#     ./patch-correcao-xmind-8-flatpak-INSTALADOR-GERAL.run --help
+# ============================================================================
+set -euo pipefail
+
+INSTALADOR="patch de correção xmind 8 flatpak — INSTALADOR GERAL (.run)"
+VERSAO="1.3.0"
+APP_ID="net.xmind.XMind8"
+BASE="$HOME/.var/app/$APP_ID/data/.app"
+DATA_DIR="$HOME/.var/app/$APP_ID/data"
+BACKUP_JAR="$DATA_DIR/org.xmind.cathy.jar.orig-backup"
+WRAPPER="$DATA_DIR/xmind-open.sh"
+DESKTOP="$HOME/.local/share/applications/$APP_ID.desktop"
+MIME_XML="$HOME/.local/share/mime/packages/$APP_ID.xml"
+
+MODO="ambas"   # ambas | cores | abertura | reverter
+SIMULAR=0
+
+banner() {
+    cat <<'BANNER'
+======================================================================
+  patch de correção xmind 8 flatpak
+  *** INSTALADOR GERAL (.run) v1.3.0 ***
+  Aplica as DUAS correções de uma só vez:
+    [1/2] cores da interface (blocos brancos da toolbar)
+    [2/2] abrir .xmind direto (duplo-clique no arquivo)
+======================================================================
+BANNER
+}
+
+uso() {
+    cat <<USO
+INSTALADOR GERAL (.run) — patch de correção xmind 8 flatpak v$VERSAO
+
+Este é o instalador ÚNICO/GERAL: aplica as duas correções juntas.
+Os scripts separados (xmind-ui-fix.py / instalar-abertura-xmind.sh)
+existem só no repositório, como componentes deste instalador.
+
+Uso:
+  ./$(basename "$0") [opções]
+
+Opções:
+  (sem opções)      Aplica AMBAS as correções [1/2 cores] + [2/2 abertura]
+  --so-cores        Aplica apenas a correção 1 (cores da interface)
+  --so-abertura     Aplica apenas a correção 2 (abrir .xmind com duplo-clique)
+  --reverter        Desfaz as duas correções (restaura o backup)
+  --simular         Mostra o que seria feito, sem alterar nada
+  --fechar-xmind    Fecha o XMind 8 se estiver aberto (flatpak kill)
+  --versao          Mostra a versão deste instalador geral
+  -h, --help        Mostra esta ajuda
+
+Requisitos:
+  - XMind 8 instalado via Flatpak (net.xmind.XMind8)
+  - XMind FECHADO durante a instalação (use --fechar-xmind se precisar)
+USO
+}
+
+xmind_rodando() {
+    pgrep -f "org.eclipse.equinox.launcher_" >/dev/null 2>&1
+}
+
+garantir_xmind_fechado() {
+    if xmind_rodando; then
+        echo "AVISO: o XMind 8 está aberto. Feche-o antes de continuar" >&2
+        echo "       (ou rode com --fechar-xmind para encerrá-lo)." >&2
+        return 1
+    fi
+    return 0
+}
+
+# ---------------------------------------------------------------------------
+# [1/2] Correção de cores (conteúdo de xmind-ui-fix.py, embutido)
+# ---------------------------------------------------------------------------
+instalar_cores() {
+    echo "----------------------------------------------------------------------"
+    echo "[1/2] Correção 1/2 — CORES da interface (blocos brancos da toolbar)"
+    echo "----------------------------------------------------------------------"
+    if [ "$SIMULAR" -eq 1 ]; then
+        python3 - <<'PYCHECK'
+import glob, os, sys, zipfile
+base = os.path.expanduser("~/.var/app/net.xmind.XMind8/data/.app")
+jars = [j for j in glob.glob(os.path.join(base, "plugins", "org.xmind.cathy_*.jar"))
+        if ".nl_" not in j and ".fonts" not in j]
+if not jars:
+    print("  [simular] jar do cathy NÃO encontrado (rode o XMind 1 vez antes)"); sys.exit(0)
+with zipfile.ZipFile(jars[0]) as z:
+    patched = b"user fix: dark trim/toolbar" in z.read("css/default_gtk.css")
+print("  [simular] jar:", jars[0])
+print("  [simular] estado atual:", "JÁ CORRIGIDO" if patched else "sem correção (seria aplicado)")
+PYCHECK
+        return 0
+    fi
+    python3 - <<'PYFIX'
+import glob, os, shutil, sys, zipfile
+BASE = os.path.expanduser("~/.var/app/net.xmind.XMind8/data/.app")
+JARS = glob.glob(os.path.join(BASE, "plugins", "org.xmind.cathy_*.jar"))
+JARS = [j for j in JARS if ".nl_" not in j and ".fonts" not in j]
+if not JARS:
+    sys.exit("  ERRO: jar org.xmind.cathy não encontrado em " + BASE +
+             " (abra o XMind 8 uma vez antes de instalar)")
+JAR = JARS[0]
+BACKUP = os.path.join(os.path.expanduser(
+    "~/.var/app/net.xmind.XMind8/data"), "org.xmind.cathy.jar.orig-backup")
+ADD = (
+    b"\n/* user fix: dark trim/toolbar matching XMind dark toolbars "
+    b"(modern GTK2 runtime); status text light on dark trim */\n"
+    b"Shell.MTrimmedWindow { background-color:#33393b; }\n"
+    b".MTrimmedWindow { background-color:#33393b; }\n"
+    b".MTrimBar { background-color:#33393b; }\n"
+    b"ToolBar { background-color:#33393b; }\n"
+    b"#org-eclipse-ui-trim-status, #org-eclipse-ui-trim-status * "
+    b"{ color:#ffffff; }\n"
+)
+with zipfile.ZipFile(JAR) as zin:
+    css = zin.read("css/default_gtk.css")
+    if b"user fix: dark trim/toolbar" in css:
+        print("  já corrigido (idempotente):", JAR); sys.exit(0)
+    if not os.path.exists(BACKUP):
+        shutil.copy2(JAR, BACKUP); print("  backup do jar original:", BACKUP)
+    entries = [(i, zin.read(i.filename)) for i in zin.infolist()]
+tmp = JAR + ".tmp"
+with zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED) as zout:
+    for item, data in entries:
+        name = item.filename
+        if name.upper().startswith("META-INF/") and name.upper().endswith(
+                (".SF", ".DSA", ".RSA", ".EC")):
+            continue
+        if name == "css/default_gtk.css":
+            data = data + ADD
+        elif name == "META-INF/MANIFEST.MF":
+            data = data.split(b"\n\n", 1)[0] + b"\n"
+        zi = zipfile.ZipInfo(name, date_time=item.date_time)
+        zi.compress_type = zipfile.ZIP_DEFLATED
+        zi.external_attr = item.external_attr
+        zout.writestr(zi, data)
+shutil.move(tmp, JAR)
+cache = os.path.join(BASE, "configuration", "org.eclipse.osgi")
+if os.path.isdir(cache):
+    shutil.rmtree(cache)
+print("  correção de cores aplicada:", JAR)
+PYFIX
+}
+
+# ---------------------------------------------------------------------------
+# [2/2] Abertura direta de .xmind (conteúdo de instalar-abertura-xmind.sh)
+# ---------------------------------------------------------------------------
+instalar_abertura() {
+    echo "----------------------------------------------------------------------"
+    echo "[2/2] Correção 2/2 — ABRIR .xmind DIRETO (duplo-clique)"
+    echo "----------------------------------------------------------------------"
+    if [ "$SIMULAR" -eq 1 ]; then
+        echo "  [simular] criaria/atualizaria:"
+        echo "    wrapper : $WRAPPER"
+        echo "    desktop : $DESKTOP"
+        echo "    mime    : $MIME_XML"
+        echo "  [simular] e definiria o XMind 8 como padrão p/ *.xmind"
+        return 0
+    fi
+    mkdir -p "$DATA_DIR" "$(dirname "$DESKTOP")" "$(dirname "$MIME_XML")"
+
+    cat > "$WRAPPER" <<'WRAPPER_EOF'
+#!/bin/bash
+# Wrapper para abrir arquivos .xmind direto no XMind 8 (Flatpak).
+# O launcher oficial /app/bin/XMind termina com `exec ./XMind` SEM "$@",
+# descartando qualquer arquivo passado por argumento. Este wrapper faz
+# a mesma inicializacao e repassa os argumentos: exec ./XMind "$@"
+set -e
+APPDIR=~/.var/app/net.xmind.XMind8/data/.app
+STAMP_FILE=$APPDIR/stamp
+if [ ! -f $STAMP_FILE ] || [ $STAMP_FILE -ot /app/extra/xmind.zip ]; then
+    mkdir -p $APPDIR ||:
+    cd $APPDIR
+    if [ $(uname -m) = "x86_64" ]; then
+        unzip -o /app/extra/xmind.zip -x XMind_i386* fonts* &>/dev/null
+        ln -s XMind_amd64 XMind ||:
+    else
+        unzip -o /app/extra/xmind.zip -x XMind_amd64* fonts* &>/dev/null
+        ln -s XMind_i386 XMind ||:
+    fi
+    touch -r /app/extra/xmind.zip $STAMP_FILE
+fi
+cd $APPDIR/XMind
+exec ./XMind "$@"
+WRAPPER_EOF
+    chmod +x "$WRAPPER"
+
+    cat > "$DESKTOP" <<DESKTOP_EOF
+[Desktop Entry]
+Name=XMind 8
+Name[pt_BR]=XMind 8
+Comment=XMind - The most popular mind mapping software.
+Comment[pt_BR]=XMind - Software de mapas mentais
+Exec=/usr/bin/flatpak run --branch=stable --arch=x86_64 --command=$WRAPPER --file-forwarding $APP_ID @@ %F @@
+Terminal=false
+Type=Application
+Icon=$APP_ID
+StartupNotify=true
+DBusActivatable=false
+StartupWMClass=XMind
+MimeType=application/vnd.xmind.workbook;x-scheme-handler/xmind;
+Categories=Office;
+Keywords=xmind;mindmap;mapa mental;brainstorm;fluxograma;
+DESKTOP_EOF
+
+    cat > "$MIME_XML" <<'MIME_EOF'
+<?xml version="1.0" encoding="UTF-8"?>
+<mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
+  <mime-type type="application/vnd.xmind.workbook">
+    <comment>XMind workbook</comment>
+    <comment xml:lang="pt_BR">Mapa mental do XMind</comment>
+    <sub-class-of type="application/zip"/>
+    <glob pattern="*.xmind"/>
+    <icon name="net.xmind.XMind8"/>
+    <generic-icon name="net.xmind.XMind8"/>
+  </mime-type>
+</mime-info>
+MIME_EOF
+
+    update-desktop-database "$HOME/.local/share/applications" 2>/dev/null || true
+    update-mime-database "$HOME/.local/share/mime" >/dev/null 2>&1 || true
+    xdg-mime default "$APP_ID.desktop" application/vnd.xmind.workbook || true
+    xdg-mime default "$APP_ID.desktop" x-scheme-handler/xmind || true
+    echo "  abertura direta instalada:"
+    echo "    wrapper : $WRAPPER"
+    echo "    desktop : $DESKTOP"
+    echo "    mime    : $MIME_XML"
+}
+
+# ---------------------------------------------------------------------------
+# Reversão das duas correções
+# ---------------------------------------------------------------------------
+reverter_tudo() {
+    echo "----------------------------------------------------------------------"
+    echo "REVERTENDO as duas correções..."
+    echo "----------------------------------------------------------------------"
+    if [ "$SIMULAR" -eq 1 ]; then
+        echo "  [simular] restauraría o jar de $BACKUP_JAR (se existir),"
+        echo "  [simular] limparia o cache OSGi e removeria wrapper/desktop/MIME."
+        return 0
+    fi
+    # cores: restaura o jar original
+    local jar=""
+    jar=$(ls "$BASE"/plugins/org.xmind.cathy_*.jar 2>/dev/null | head -n 1 || true)
+    if [ -n "$jar" ] && [ -f "$BACKUP_JAR" ]; then
+        cp "$BACKUP_JAR" "$jar"
+        rm -rf "$BASE/configuration/org.eclipse.osgi"
+        echo "  [1/2] cores: jar restaurado de $BACKUP_JAR"
+    else
+        echo "  [1/2] cores: backup não encontrado — nada a restaurar."
+    fi
+    # abertura: remove os arquivos criados
+    rm -f "$WRAPPER" "$DESKTOP" "$MIME_XML"
+    if [ -f "$HOME/.config/mimeapps.list" ]; then
+        sed -i '/vnd\.xmind\.workbook=/d; /x-scheme-handler\/xmind=/d' \
+            "$HOME/.config/mimeapps.list" || true
+    fi
+    update-desktop-database "$HOME/.local/share/applications" 2>/dev/null || true
+    update-mime-database "$HOME/.local/share/mime" >/dev/null 2>&1 || true
+    echo "  [2/2] abertura: wrapper/desktop/MIME removidos."
+}
+
+# ---------------------------------------------------------------------------
+# Principal
+# ---------------------------------------------------------------------------
+FECHAR=0
+for arg in "$@"; do
+    case "$arg" in
+        -h|--help)        banner; uso; exit 0 ;;
+        --versao)         echo "$INSTALADOR — v$VERSAO"; exit 0 ;;
+        --so-cores)       MODO="cores" ;;
+        --so-abertura)    MODO="abertura" ;;
+        --reverter|--desinstalar) MODO="reverter" ;;
+        --simular)        SIMULAR=1 ;;
+        --fechar-xmind)   FECHAR=1 ;;
+        *) echo "Opção desconhecida: $arg (use --help)" >&2; exit 2 ;;
+    esac
+done
+
+banner
+
+if ! flatpak info "$APP_ID" >/dev/null 2>&1; then
+    echo "ERRO: o Flatpak $APP_ID não está instalado." >&2
+    echo "Instale com: flatpak install flathub $APP_ID" >&2
+    exit 1
+fi
+
+if [ "$FECHAR" -eq 1 ] && [ "$SIMULAR" -eq 0 ] && xmind_rodando; then
+    echo "Fechando o XMind 8 (flatpak kill)..."
+    flatpak kill "$APP_ID" 2>/dev/null || true
+    sleep 2
+fi
+
+if [ "$SIMULAR" -eq 0 ]; then
+    garantir_xmind_fechado || exit 1
+fi
+
+case "$MODO" in
+    ambas)
+        instalar_cores
+        instalar_abertura
+        echo "======================================================================"
+        echo "  *** INSTALADOR GERAL CONCLUÍDO — AMBAS as correções aplicadas ***"
+        echo "  [1/2] cores OK   [2/2] abertura de .xmind OK"
+        echo "  Reabra o XMind 8: interface corrigida + duplo-clique em .xmind."
+        echo "======================================================================"
+        ;;
+    cores)
+        instalar_cores
+        echo "======================================================================"
+        echo "  *** INSTALADOR GERAL CONCLUÍDO — correção de cores aplicada ***"
+        echo "======================================================================"
+        ;;
+    abertura)
+        instalar_abertura
+        echo "======================================================================"
+        echo "  *** INSTALADOR GERAL CONCLUÍDO — abertura direta instalada ***"
+        echo "======================================================================"
+        ;;
+    reverter)
+        reverter_tudo
+        echo "======================================================================"
+        echo "  *** REVERSÃO CONCLUÍDA pelo INSTALADOR GERAL (.run) ***"
+        echo "======================================================================"
+        ;;
+esac
