@@ -1,8 +1,26 @@
-# patch de correção de cores Xmind 8 flatpak
+# patch de correção xmind 8 flatpak
 
-Correção do bug gráfico de interface do **XMind 8** instalado como Flatpak (`net.xmind.XMind8`), no KDE Plasma/Wayland com o runtime atual do Freedesktop (25.08 / GTK2).
+Correções para o **XMind 8** instalado como Flatpak (`net.xmind.XMind8`), no KDE Plasma/Wayland com o runtime atual do Freedesktop (25.08 / GTK2). São duas correções independentes:
 
-## O bug
+1. **Correção 1 — cores da interface** (toolbar com blocos brancos): `xmind-ui-fix.py`
+2. **Correção 2 — abrir `.xmind` direto** (duplo-clique): `instalar-abertura-xmind.sh`
+
+## Aplicação rápida
+
+Com o XMind fechado:
+
+```bash
+python3 xmind-ui-fix.py          # correção 1: cores
+./instalar-abertura-xmind.sh     # correção 2: duplo-clique em .xmind
+```
+
+Ambos os scripts atuam apenas no nível do usuário (dados do app em `~/.var/app/net.xmind.XMind8/` e arquivos em `~/.local/share/`), são idempotentes/reexecutáveis após atualizações do Flatpak e têm reversão documentada em cada seção abaixo.
+
+---
+
+## Correção 1 — cores da interface
+
+### O bug
 
 - Os separadores da barra de ferramentas renderizavam como **blocos brancos altos** (retângulos brancos maiores que a barra) sobre a barra escura do XMind.
 - O espaço entre os grupos de ferramentas esquerdo/direito ficava **branco**, quebrando a barra escura contínua.
@@ -14,11 +32,11 @@ Correção do bug gráfico de interface do **XMind 8** instalado como Flatpak (`
 |---|---|
 | ![antes - tela inicial](assets/antes-bem-vindo.png) | ![antes - mapa](assets/antes-mapa.png) |
 
-## Causa
+### Causa
 
 Não é problema de GPU nem do tema GTK do sistema: trocar o tema GTK2 dentro do sandbox não alterava esses widgets — o XMind força as cores via CSS próprio (Eclipse e4). O tema CSS do XMind (bundle `org.xmind.cathy`, `css/default_gtk.css`) define o fundo da janela/trim como gradiente branco (`#ffffff → #e8e8e8`), pensado para o GTK2 antigo. No runtime atual, as barras que o XMind pinta de escuro em código destoam desse fundo branco, e os separadores herdam o fundo branco do trim.
 
-## Correção
+### Correção
 
 Regras acrescentadas ao final de `css/default_gtk.css` (dentro do jar do bundle `org.xmind.cathy`, nos dados do usuário — nada no sistema):
 
@@ -40,7 +58,7 @@ O texto da barra de status vai para branco para continuar legível sobre o trim 
 
 O visual original do XMind é preservado (canvas branco, abas e painéis do tema cathy); muda apenas o trim/toolbar, que passa a ser escuro contínuo `#33393b` como as barras que o próprio XMind pinta.
 
-## Como aplicar
+### Como aplicar
 
 Feche o XMind e rode:
 
@@ -58,7 +76,7 @@ O script:
 
 > **Atenção:** atualizações do Flatpak podem reextrair o app e desfazer o reparo. Nesse caso, basta rodar o script de novo.
 
-## Como reverter
+### Como reverter
 
 1. Feche o XMind;
 2. Restaure o backup:
@@ -73,11 +91,7 @@ O script:
 
 Detalhes completos em [`INFO-xmind8-ui-fix.txt`](INFO-xmind8-ui-fix.txt).
 
-## Ambiente do teste
-
-- KDE Plasma (Wayland), KWin 6.8, tela 1920×1080, escala 1
-- Flatpak `net.xmind.XMind8` R3.7.9.201912052356, runtime `org.freedesktop.Platform` 25.08
-- XMind 8 é um app Eclipse/SWT (Java + GTK2) de 2019 rodando via XWayland
+---
 
 ## Correção 2 — abrir `.xmind` direto (duplo-clique)
 
@@ -119,6 +133,22 @@ update-mime-database ~/.local/share/mime
 # e remover as linhas application/vnd.xmind.workbook=... e x-scheme-handler/xmind=...
 # de ~/.config/mimeapps.list
 ```
+
+Detalhes completos em [`INFO-xmind8-abrir-arquivos.txt`](INFO-xmind8-abrir-arquivos.txt).
+
+---
+
+## Ambiente do teste
+
+- KDE Plasma (Wayland), KWin 6.8, tela 1920×1080, escala 1
+- Flatpak `net.xmind.XMind8` R3.7.9.201912052356, runtime `org.freedesktop.Platform` 25.08
+- XMind 8 é um app Eclipse/SWT (Java + GTK2) de 2019 rodando via XWayland
+
+## Histórico de releases
+
+- **v1.2.0** — repositório reunido sob o nome *patch de correção xmind 8 flatpak* (renomeado de *patch de correção de cores xmind 8 flatpak*), com as duas correções.
+- **v1.1.0** — correção 2: abrir `.xmind` direto (duplo-clique).
+- **v1.0.0** — correção 1: cores da interface (blocos brancos da toolbar).
 
 ## Licença
 
