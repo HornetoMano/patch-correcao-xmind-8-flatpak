@@ -1,0 +1,74 @@
+XMind 8 (Flatpak net.xmind.XMind8) - correcao para abrir .xmind direto (duplo-clique)
+=====================================================================================
+
+BUG (antes)
+-----------
+Duplo-clique num arquivo .xmind nao abria o arquivo no XMind 8. Tres causas:
+
+1. O .desktop exportado pelo Flatpak declara apenas
+   MimeType=x-scheme-handler/xmind;  (nenhum tipo .xmind), entao o
+   gerenciador de arquivos nem associava .xmind ao XMind 8.
+2. O sistema nao tinha tipo MIME para .xmind (shared-mime-info): o
+   arquivo era detectado como application/zip generico.
+3. O launcher oficial /app/bin/XMind termina com `exec ./XMind` SEM "$@",
+   descartando qualquer arquivo passado por argumento - mesmo abrindo
+   pelo associamento, o XMind ligava na tela inicial ignorando o arquivo
+   (verificado).
+
+CORRECAO APLICADA (nivel do usuario, nada no sistema)
+-----------------------------------------------------
+1. Wrapper ~/.var/app/net.xmind.XMind8/data/xmind-open.sh
+   Igual ao launcher oficial (extracao + cd), mas termina com
+   `exec ./XMind "$@"`, repassando o arquivo.
+2. Entrada de usuario ~/.local/share/applications/net.xmind.XMind8.desktop
+   Tem precedencia sobre a exportada pelo Flatpak. Exec via wrapper com
+   --file-forwarding e %F:
+     flatpak run --branch=stable --arch=x86_64 \
+       --command=/home/felipe/.var/app/net.xmind.XMind8/data/xmind-open.sh \
+       --file-forwarding net.xmind.XMind8 @@ %F @@
+   MimeType=application/vnd.xmind.workbook;x-scheme-handler/xmind;
+   O --file-forwarding traduz o caminho para o document portal, alcancando
+   arquivos fora dos diretorios permitidos ao sandbox (ex.: ~/pCloudDrive).
+3. Tipo MIME ~/.local/share/mime/packages/net.xmind.XMind8.xml
+   application/vnd.xmind.workbook com glob *.xmind (subclasse de zip),
+   icone net.xmind.XMind8.
+4. Bancos atualizados (update-desktop-database + update-mime-database) e
+   XMind 8 definido como padrao (xdg-mime default) para
+   application/vnd.xmind.workbook e x-scheme-handler/xmind.
+
+Instalador reproduzivel (script que cria os 3 arquivos acima):
+  ~/Projetos/patch-correcao-cores-xmind-8-flatpak/instalar-abertura-xmind.sh
+  (tambem no GitHub, release v1.1.0)
+
+TESTES REALIZADOS
+-----------------
+- `gio open` (equivale ao duplo-clique) em Documentos/Xmind /Misericordia.xmind
+  -> abriu direto, mapa renderizado. OK (espaco e acento no caminho).
+- `gio open` em arquivo do pCloudDrive (fora dos diretorios do sandbox)
+  -> abriu direto via document portal. OK.
+- Abrir o app pelo icone (gtk-launch, sem arquivo) -> tela inicial normal. OK.
+
+LIMITACAO CONHECIDA (upstream)
+------------------------------
+Com o XMind ja aberto, duplo-clique num segundo .xmind nao abre nova aba:
+a instancia unica do Eclipse 4.5/XMind encerra o segundo processo sem
+repasse do arquivo (testado inclusive com -reuseWorkspace, que apenas
+abre uma segunda janela vazia compartilhando o mesmo workspace - nao
+vale a pena). Com o XMind aberto, use Arquivo > Abrir. O duplo-clique
+funciona com o XMind fechado (caso principal).
+
+PARA REVERTER
+-------------
+1. Feche o XMind.
+2. Remova os arquivos:
+     rm ~/.var/app/net.xmind.XMind8/data/xmind-open.sh
+     rm ~/.local/share/applications/net.xmind.XMind8.desktop
+     rm ~/.local/share/mime/packages/net.xmind.XMind8.xml
+3. Atualize os bancos e tire os padrões de ~/.config/mimeapps.list
+   (linhas application/vnd.xmind.workbook= e x-scheme-handler/xmind=):
+     update-desktop-database ~/.local/share/applications
+     update-mime-database ~/.local/share/mime
+
+Nota: desinstalar/reinstalar o Flatpak nao apaga esses arquivos de
+usuario (eles persistem); o wrapper continua valido apos atualizacoes
+do app porque respeita a mesma logica de extracao/carimbo do launcher.

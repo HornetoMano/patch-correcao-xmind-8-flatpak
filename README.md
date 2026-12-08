@@ -79,6 +79,47 @@ Detalhes completos em [`INFO-xmind8-ui-fix.txt`](INFO-xmind8-ui-fix.txt).
 - Flatpak `net.xmind.XMind8` R3.7.9.201912052356, runtime `org.freedesktop.Platform` 25.08
 - XMind 8 é um app Eclipse/SWT (Java + GTK2) de 2019 rodando via XWayland
 
+## Correção 2 — abrir `.xmind` direto (duplo-clique)
+
+Duplo-clique num arquivo `.xmind` não abria o arquivo no XMind 8 por três causas:
+
+1. o `.desktop` exportado pelo Flatpak declara apenas `MimeType=x-scheme-handler/xmind;` (nenhum tipo `.xmind`);
+2. o sistema não tinha tipo MIME para `.xmind` (o arquivo era detectado como `application/zip` genérico);
+3. o launcher oficial `/app/bin/XMind` termina com `exec ./XMind` **sem `"$@"`**, descartando qualquer arquivo passado por argumento (o XMind ligava na tela inicial ignorando o arquivo).
+
+| Antes: arquivo passado é ignorado | Depois: abre direto (Documentos) | Depois: abre direto (pCloudDrive) |
+|---|---|---|
+| ![antes - arquivo ignorado](assets/antes-abrir-xmind-ignorado.png) | ![depois - abre de Documentos](assets/depois-abrir-xmind-documents.png) | ![depois - abre do pCloudDrive](assets/depois-abrir-xmind-pcloud.png) |
+
+### Como instalar
+
+```bash
+./instalar-abertura-xmind.sh
+```
+
+O script cria (nível do usuário, nada no sistema):
+
+1. **Wrapper** `~/.var/app/net.xmind.XMind8/data/xmind-open.sh` — igual ao launcher oficial, mas termina com `exec ./XMind "$@"`;
+2. **Entrada `.desktop` de usuário** `~/.local/share/applications/net.xmind.XMind8.desktop` (precedência sobre a do Flatpak) com `Exec` via wrapper + `--file-forwarding` (`@@ %F @@`) e `MimeType=application/vnd.xmind.workbook;x-scheme-handler/xmind;` — o document portal alcança arquivos fora dos diretórios permitidos ao sandbox (ex.: `~/pCloudDrive`);
+3. **Tipo MIME** `~/.local/share/mime/packages/net.xmind.XMind8.xml` — `application/vnd.xmind.workbook` com glob `*.xmind`;
+4. atualiza os bancos (`update-desktop-database`/`update-mime-database`) e define o XMind 8 como aplicativo padrão.
+
+Testado com `gio open` (equivalente ao duplo-clique): arquivo em Documentos (caminho com espaço e acento) e arquivo no pCloudDrive (fora do sandbox) abriram direto; abrir o app pelo ícone continua mostrando a tela inicial normalmente.
+
+> **Limitação conhecida (upstream):** com o XMind já aberto, duplo-clique num segundo `.xmind` não abre nova aba — a instância única do Eclipse 4.5/XMind encerra o segundo processo sem repassar o arquivo (testado inclusive com `-reuseWorkspace`, que só abre uma segunda janela vazia compartilhando o mesmo workspace). Com o XMind aberto, use *Arquivo → Abrir*. O duplo-clique funciona com o XMind fechado (caso principal).
+
+### Como reverter
+
+```bash
+rm ~/.var/app/net.xmind.XMind8/data/xmind-open.sh \
+   ~/.local/share/applications/net.xmind.XMind8.desktop \
+   ~/.local/share/mime/packages/net.xmind.XMind8.xml
+update-desktop-database ~/.local/share/applications
+update-mime-database ~/.local/share/mime
+# e remover as linhas application/vnd.xmind.workbook=... e x-scheme-handler/xmind=...
+# de ~/.config/mimeapps.list
+```
+
 ## Licença
 
 MIT — veja [`LICENSE`](LICENSE). XMind é marca de seus respectivos donos; este é um patch não oficial feito por um usuário.
